@@ -1,6 +1,10 @@
 Unreleased
 ==========
 
+99.0.1
+======
+2026-12-03
+
 Compatibility Changes
 ---------------------
 * Query defaults are now ``LOCAL_QUORUM`` for ordinary consistency and
