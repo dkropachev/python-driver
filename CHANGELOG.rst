@@ -1,77 +1,11 @@
 Unreleased
 ==========
 
-Compatibility Changes
----------------------
-* Query defaults are now ``LOCAL_QUORUM`` for ordinary consistency and
-  ``LOCAL_SERIAL`` for the serial phase of lightweight transactions, in both
-  execution profiles and legacy sessions. This requires a local quorum and
-  limits the default LWT serial scope to the local data center. Explicit
-  application settings are preserved. To retain the previous defaults,
-  configure ``LOCAL_ONE`` and ``SERIAL`` explicitly, except on DataStax
-  Apollo/Astra clusters: those already used ``LOCAL_QUORUM`` and need only
-  ``SERIAL`` to retain their previous behavior (#1253).
-* Custom load-balancing query plans must yield ``Host`` instances. Invalid
-  entries now complete the request with ``TypeError``, including during
-  retries and speculative execution, instead of using test-only request
-  paths that skipped host ownership and lifecycle checks. The same request
-  failure applies to truthy values other than ``Host`` instances passed as
-  ``host=`` to ``Session.execute()`` or ``Session.execute_async()``. Asynchronous
-  calls deliver the error through their ``ResponseFuture`` (#1164).
+99.0.2
+======
+2026-12-05
 
-Removed
--------
-* Remove the obsolete ``cassandra.query.PseudoNamedTupleRow`` and
-  ``pseudo_namedtuple_factory`` fallback for Python 3.0-3.6. Supported Python
-  versions return native named tuples for wide result sets (CASSPYTHON-18).
-* DataStax Enterprise (DSE) Graph support has been removed. This drops the
-  ``cassandra.datastax.graph`` and ``cassandra.graph`` packages (including the
-  fluent API), ``GraphExecutionProfile``, ``GraphAnalyticsExecutionProfile``,
-  the ``EXEC_PROFILE_GRAPH_DEFAULT``, ``EXEC_PROFILE_GRAPH_SYSTEM_DEFAULT`` and
-  ``EXEC_PROFILE_GRAPH_ANALYTICS_DEFAULT`` constants,
-  ``Session.execute_graph()`` and ``Session.execute_graph_async()``, and the
-  ``graph`` extra (``gremlinpython``). ScyllaDB has no graph engine, so these
-  APIs could not work against it, and the fluent API could not be imported with
-  the ``gremlinpython`` versions the ``graph`` extra allowed.
-* DataStax Enterprise (DSE)-only schema parsing has been removed:
-  ``SchemaParserDSE60``, ``SchemaParserDSE67``, ``SchemaParserDSE68``,
-  ``TableMetadataDSE68``, ``VertexMetadata``, ``EdgeMetadata``,
-  ``KeyspaceMetadata.graph_engine`` (including the ``graph_engine``
-  constructor argument and ``KeyspaceMetadata.is_graph_enabled``) and
-  ``RLACTableExtension``. ScyllaDB never reports ``dse_version``, so these were
-  never used against it. The ``dse_version`` argument of
-  ``get_schema_parser()`` is now ignored, and the driver no longer queries
-  ``system.local.dse_version`` when ``release_version`` is unknown.
-
-Bug Fixes
----------
-* Exclude Cython-generated C sources from distributions while retaining the
-  handwritten C extensions (CASSPYTHON-21).
-* Skip libev callbacks after the Python interpreter has shut down, before
-  attempting to acquire the GIL (upstream PR 1287).
-* Schema metadata reads no longer fail with ``AttributeError`` when a later
-  page of a system table query fails with an expected error, such as
-  ``InvalidRequest`` for a missing table. Paging stops and the rows already
-  read are kept, with a warning in the log.
-* Tablet updates no longer mutate a table's tablet list in place, so a
-  concurrent lookup cannot fail with ``IndexError``, miss its tablet, or route
-  to the wrong one (#1086).
-* A request whose client-timeout timer callback runs before the request is
-  admitted for sending (bound to a connection), including over the
-  control-connection fallback, now fails with ``OperationTimedOut`` instead of
-  being sent anyway. Without the GIL, the timer of a very short timeout could
-  fire first, and a fast response could then complete the request after its
-  deadline. Two cases are unchanged: a deadline that passes while the callback
-  is still delayed does not stop the send, and a callback that runs after
-  admission but before the bytes are written times the request out while the
-  request may still be sent (#603).
-* Completed requests no longer stay in a reference cycle with their canceled
-  timeout timer, which only Python's cyclic garbage collector could free.
-  Since 3.29.13, ``execute_concurrent()`` gives its requests such a timer
-  when a request timeout is set, as it is by default, so writing many rows
-  could leave millions of objects behind, and the full collection that freed
-  them could pause the whole process for many seconds and make requests in
-  flight fail with ``OperationTimedOut`` (#1296).
+Exercise review fixes with plain-text release notes.
 
 3.29.13
 ========
