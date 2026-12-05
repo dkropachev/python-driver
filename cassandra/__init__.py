@@ -23,7 +23,7 @@ class NullHandler(logging.Handler):
 
 logging.getLogger('cassandra').addHandler(NullHandler())
 
-__version_info__ = (3, 29, 13)
+__version_info__ = (99, 0, 2)
 __version__ = '.'.join(map(str, __version_info__))
 
 
