@@ -91,7 +91,7 @@ jobs:
       - name: Record source identity and package hashes
         run: |
           mkdir "$RUNNER_TEMP/evidence"
-          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/evidence/candidate-identity.txt"
+          git rev-parse HEAD 'HEAD^{tree}' > "$RUNNER_TEMP/evidence/candidate-identity.txt"
           sha256sum dist/* > "$RUNNER_TEMP/evidence/package-sha256.txt"
           cp "$RUNNER_TEMP/candidate/candidate.json" "$RUNNER_TEMP/evidence/"
           cp "$RUNNER_TEMP/docs/release-docs.json" "$RUNNER_TEMP/evidence/"
