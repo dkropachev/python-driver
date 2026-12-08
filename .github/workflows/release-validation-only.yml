@@ -1,0 +1,104 @@
+name: Release validation only
+
+on:
+  push:
+    branches: [ci/release-validation-65eef0301-20261207]
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    if: github.repository == 'dkropachev/python-driver'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.13', '3.14']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Run release, documentation and CI selection regression tests
+        run: |
+          uv run --no-project python -m unittest discover -s scripts/release -p 'test_*.py' -v
+          uv run --no-project python -m unittest discover -s tests/unit -p 'test_release_helpers.py' -v
+          uv run --no-project python -m unittest discover -s tests/unit -p 'test_docs_*.py' -v
+          uv run --no-project python -m unittest discover -s tests/unit -p 'test_ci_selection.py' -v
+      - name: Validate release workflow syntax
+        run: >-
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          -ignore 'unexpected key "queue" for "concurrency" section'
+          .github/workflows/release-pr.yml
+          .github/workflows/release-queue.yml
+          .github/workflows/release-publish.yml
+          .github/workflows/release.yml
+          .github/workflows/release-matrix.yml
+          .github/workflows/docs-pages.yml
+          .github/workflows/docs-pr.yml
+          .github/workflows/release-validation-only.yml
+
+  candidate-build:
+    if: github.repository == 'dkropachev/python-driver'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CASS_DRIVER_NO_EXTENSIONS: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
+        with:
+          python-version: '3.13'
+      - name: Prepare and validate metadata in the runner checkout only
+        run: |
+          git config user.name 'Release validation'
+          git config user.email 'release-validation@example.invalid'
+          uv run --no-project python - <<'PY'
+          from datetime import date
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'scripts/release')
+          import release
+          release.prepare_metadata(Path.cwd(), '99.0.99', date.today().isoformat())
+          PY
+          git add cassandra/__init__.py CHANGELOG.rst docs/conf.py docs/installation.rst
+          git -c commit.gpgsign=false commit -m 'Prepare disposable validation metadata'
+          uv run --no-project python scripts/release/stages.py validate-pr
+          uv run --no-project python scripts/release/stages.py export-pr-candidate --output "$RUNNER_TEMP/candidate"
+      - name: Build and check real wheel and source distribution
+        run: |
+          uv build
+          uvx --from 'twine==6.2.0' twine check --strict dist/*
+          uv venv "$RUNNER_TEMP/wheel-test"
+          uv pip install --python "$RUNNER_TEMP/wheel-test/bin/python" dist/*.whl
+          (cd "$RUNNER_TEMP"; "$RUNNER_TEMP/wheel-test/bin/python" -c 'import cassandra, cassandra.cluster; assert cassandra.__version__ == "99.0.99"; print(cassandra.__version__)')
+      - name: Build release documentation without deployment
+        run: >-
+          uv run --no-project python scripts/release/stages.py build-docs
+          --candidate "$RUNNER_TEMP/candidate"
+          --output "$RUNNER_TEMP/docs"
+          --rehearsal
+      - name: Record source identity and package hashes
+        run: |
+          mkdir "$RUNNER_TEMP/evidence"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/evidence/candidate-identity.txt"
+          sha256sum dist/* > "$RUNNER_TEMP/evidence/package-sha256.txt"
+          cp "$RUNNER_TEMP/candidate/candidate.json" "$RUNNER_TEMP/evidence/"
+          cp "$RUNNER_TEMP/docs/release-docs.json" "$RUNNER_TEMP/evidence/"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: validation-only-packages-docs-and-evidence
+          path: |
+            dist/*
+            ${{ runner.temp }}/docs
+            ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          retention-days: 14
