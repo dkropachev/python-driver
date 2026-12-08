@@ -81,6 +81,8 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/wheel-test/bin/python" dist/*.whl
           (cd "$RUNNER_TEMP"; "$RUNNER_TEMP/wheel-test/bin/python" -c 'import cassandra, cassandra.cluster; assert cassandra.__version__ == "99.0.99"; print(cassandra.__version__)')
       - name: Build release documentation without deployment
+        env:
+          UV_PYTHON: '3.14'
         run: >-
           uv run --no-project python scripts/release/stages.py build-docs
           --candidate "$RUNNER_TEMP/candidate"
